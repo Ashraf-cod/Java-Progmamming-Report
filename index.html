@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>3D Hand Gesture Pro</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1640029074/camera_utils.js" crossorigin="anonymous"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap');
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:#07090e;
+  --panel:#0c1018;
+  --border:#1a2235;
+  --accent:#00f0ff;
+  --erase:#ff3d6e;
+  --text:#dce8f5;
+  --muted:#3a5070;
+  --create:#00f0ff;
+}
+
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);}
+
+body{
+  font-family:'Syne',sans-serif;
+  color:var(--text);
+  display:grid;
+  grid-template-rows:52px 1fr;
+  grid-template-columns:190px 1fr 220px;
+  grid-template-areas:
+    "header header header"
+    "left   center right";
+}
+
+/* ── HEADER ── */
+header{
+  grid-area:header;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 20px;
+  border-bottom:1px solid var(--border);
+  background:rgba(7,9,14,0.95);
+  backdrop-filter:blur(10px);
+  z-index:100;
+}
+.logo{display:flex;align-items:center;gap:10px;}
+.logo-mark{
+  width:30px;height:30px;border-radius:7px;
+  background:linear-gradient(135deg,var(--accent),#0055ff);
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;
+}
+.logo-name{font-family:'Space Mono',monospace;font-size:13px;letter-spacing:.04em;}
+.logo-name b{color:var(--accent);}
+.hdr-right{display:flex;align-items:center;gap:16px;}
+.live-pill{
+  display:flex;align-items:center;gap:7px;
+  font-family:'Space Mono',monospace;font-size:10px;
+  color:var(--muted);letter-spacing:.1em;
+  border:1px solid var(--border);border-radius:20px;padding:4px 12px;
+}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--muted);transition:all .3s;}
+.live-dot.on{background:#00ff88;box-shadow:0 0 8px #00ff88;animation:blink 1.4s ease-in-out infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
+.fps-badge{font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);}
+
+/* ── LEFT PANEL ── */
+.left-panel{
+  grid-area:left;
+  border-right:1px solid var(--border);
+  background:var(--panel);
+  display:flex;flex-direction:column;gap:0;
+  overflow:hidden;
+}
+.panel-section{padding:16px 14px;border-bottom:1px solid var(--border);}
+.section-label{
+  font-family:'Space Mono',monospace;font-size:9px;
+  letter-spacing:.14em;color:var(--muted);
+  text-transform:uppercase;margin-bottom:10px;
+}
+
+/* Mode buttons */
+.mode-btn{
+  width:100%;padding:14px 10px;margin-bottom:8px;
+  border:1px solid var(--border);border-radius:10px;
+  background:transparent;color:var(--text);
+  font-family:'Syne',sans-serif;font-size:15px;font-weight:600;
+  cursor:pointer;display:flex;align-items:center;gap:10px;
+  transition:all .2s;position:relative;overflow:hidden;
+}
+.mode-btn:last-child{margin-bottom:0;}
+.mode-btn .mico{font-size:18px;}
+.mode-btn .mshort{
+  font-family:'Space Mono',monospace;font-size:9px;
+  color:var(--muted);margin-left:auto;
+}
+.mode-btn.active-create{
+  border-color:var(--create);color:var(--create);
+  background:rgba(0,240,255,.07);
+  box-shadow:0 0 18px rgba(0,240,255,.18);
+}
+.mode-btn.active-erase{
+  border-color:var(--erase);color:var(--erase);
+  background:rgba(255,61,110,.07);
+  box-shadow:0 0 18px rgba(255,61,110,.18);
+}
+.mode-btn:hover:not(.active-create):not(.active-erase){
+  border-color:var(--muted);transform:translateX(2px);
+}
+
+/* Sliders */
+.slider-group{display:flex;flex-direction:column;gap:8px;margin-bottom:10px;}
+.slider-group:last-child{margin-bottom:0;}
+.slider-row{display:flex;justify-content:space-between;align-items:center;}
+.slider-row span{font-size:12px;color:var(--muted);}
+.val-tag{
+  font-family:'Space Mono',monospace;font-size:10px;
+  color:var(--accent);background:rgba(0,240,255,.1);
+  border:1px solid rgba(0,240,255,.2);
+  padding:2px 7px;border-radius:4px;
+}
+input[type=range]{
+  -webkit-appearance:none;width:100%;height:3px;
+  background:var(--border);border-radius:2px;outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:13px;height:13px;
+  border-radius:50%;background:var(--accent);
+  box-shadow:0 0 6px var(--accent);cursor:pointer;
+}
+
+/* Camera button */
+.cam-btn{
+  width:100%;padding:11px;
+  border:1px solid var(--accent);border-radius:8px;
+  background:rgba(0,240,255,.07);color:var(--accent);
+  font-family:'Space Mono',monospace;font-size:10px;
+  letter-spacing:.08em;cursor:pointer;transition:all .2s;
+  text-transform:uppercase;
+}
+.cam-btn:hover{background:rgba(0,240,255,.15);box-shadow:0 0 14px rgba(0,240,255,.25);}
+.cam-btn.active{border-color:#ff3d6e;color:#ff3d6e;background:rgba(255,61,110,.07);}
+
+/* Grid size */
+.grid-sel{
+  display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;
+}
+.grid-opt{
+  padding:7px 4px;border:1px solid var(--border);border-radius:6px;
+  background:transparent;color:var(--muted);
+  font-family:'Space Mono',monospace;font-size:10px;
+  cursor:pointer;transition:all .2s;text-align:center;
+}
+.grid-opt.sel{border-color:var(--accent);color:var(--accent);background:rgba(0,240,255,.08);}
+
+/* ── CENTER — 3D VIEWPORT ── */
+.viewport-wrap{
+  grid-area:center;
+  position:relative;overflow:hidden;background:#000;
+  display:flex;align-items:center;justify-content:center;
+}
+#three-canvas{position:absolute;inset:0;width:100%!important;height:100%!important;}
+
+/* webcam overlay (small pip) */
+#cam-pip{
+  position:absolute;bottom:16px;left:16px;
+  width:160px;height:120px;border-radius:10px;
+  border:1px solid var(--border);overflow:hidden;
+  background:#000;z-index:20;
+  box-shadow:0 4px 24px rgba(0,0,0,.6);
+  display:none;
+}
+#cam-pip.show{display:block;}
+#cam-video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);}
+#pip-canvas{position:absolute;inset:0;width:100%;height:100%;}
+
+/* scan line */
+.scan{
+  position:absolute;left:0;right:0;height:2px;pointer-events:none;z-index:5;
+  background:linear-gradient(90deg,transparent,rgba(0,240,255,.5),transparent);
+  animation:scanAnim 4s linear infinite;opacity:0;transition:opacity .5s;
+}
+.scan.on{opacity:1;}
+@keyframes scanAnim{0%{top:0%}100%{top:100%}}
+
+/* corners */
+.corner{position:absolute;width:18px;height:18px;border-color:rgba(0,240,255,.4);border-style:solid;pointer-events:none;z-index:6;}
+.corner.tl{top:10px;left:10px;border-width:2px 0 0 2px;}
+.corner.tr{top:10px;right:10px;border-width:2px 2px 0 0;}
+.corner.bl{bottom:10px;left:10px;border-width:0 0 2px 2px;}
+.corner.br{bottom:10px;right:10px;border-width:0 2px 2px 0;}
+
+/* crosshair */
+.xhair{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:24px;height:24px;pointer-events:none;z-index:7;opacity:.3;
+}
+.xhair::before,.xhair::after{content:'';position:absolute;background:var(--accent);}
+.xhair::before{width:100%;height:1px;top:50%;left:0;transform:translateY(-50%);}
+.xhair::after{width:1px;height:100%;left:50%;top:0;transform:translateX(-50%);}
+
+/* pinch flash */
+#flash{
+  position:absolute;inset:0;pointer-events:none;z-index:8;
+  opacity:0;transition:opacity .08s;border-radius:0;
+}
+
+/* viewport badge */
+.vp-badge{
+  position:absolute;top:12px;left:50%;transform:translateX(-50%);
+  font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.14em;
+  color:var(--accent);background:rgba(0,0,0,.7);
+  border:1px solid rgba(0,240,255,.25);
+  padding:4px 14px;border-radius:20px;pointer-events:none;z-index:10;
+  text-transform:uppercase;
+}
+
+/* pinch indicator */
+#pinch-ind{
+  position:absolute;top:12px;right:12px;z-index:10;
+  font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.08em;
+  padding:5px 12px;border-radius:20px;
+  border:1px solid var(--border);background:rgba(0,0,0,.7);
+  color:var(--muted);transition:all .2s;
+}
+#pinch-ind.active-c{border-color:var(--create);color:var(--create);background:rgba(0,240,255,.1);}
+#pinch-ind.active-e{border-color:var(--erase);color:var(--erase);background:rgba(255,61,110,.1);}
+
+/* ── RIGHT PANEL ── */
+.right-panel{
+  grid-area:right;
+  border-left:1px solid var(--border);
+  background:var(--panel);
+  display:flex;flex-direction:column;
+  overflow:hidden;
+}
+
+/* stats */
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.stat-card{
+  background:rgba(255,255,255,.03);border:1px solid var(--border);
+  border-radius:8px;padding:10px 12px;
+}
+.stat-lbl{font-family:'Space Mono',monospace;font-size:9px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px;}
+.stat-val{font-family:'Space Mono',monospace;font-size:20px;color:var(--accent);}
+.stat-val.er{color:var(--erase);}
+
+/* pos display */
+.pos-row{display:flex;gap:6px;}
+.pos-axis{
+  flex:1;background:rgba(255,255,255,.03);border:1px solid var(--border);
+  border-radius:7px;padding:8px 6px;text-align:center;
+}
+.ax-lbl{font-family:'Space Mono',monospace;font-size:9px;color:var(--muted);}
+.ax-val{font-family:'Space Mono',monospace;font-size:15px;color:var(--text);}
+
+/* log */
+.log-wrap{
+  flex:1;overflow:hidden;display:flex;flex-direction:column;
+  padding:14px;padding-top:0;
+}
+.log-hdr{
+  font-family:'Space Mono',monospace;font-size:9px;letter-spacing:.12em;
+  color:var(--muted);text-transform:uppercase;
+  margin-bottom:8px;padding-top:14px;
+  display:flex;align-items:center;gap:6px;
+}
+.log-inner{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:3px;}
+.log-inner::-webkit-scrollbar{width:3px;}
+.log-inner::-webkit-scrollbar-thumb{background:var(--border);}
+.log-entry{
+  font-family:'Space Mono',monospace;font-size:10px;
+  display:flex;gap:8px;padding:3px 0;
+  border-bottom:1px solid rgba(255,255,255,.03);line-height:1.4;
+}
+.lt{color:var(--muted);min-width:50px;}
+.lm{color:var(--text);}
+.log-entry.lc .lm{color:var(--create);}
+.log-entry.le .lm{color:var(--erase);}
+
+/* controls hint */
+.controls-hint{
+  padding:10px 14px;border-top:1px solid var(--border);
+  font-family:'Space Mono',monospace;font-size:9px;color:var(--muted);
+  line-height:1.8;letter-spacing:.04em;
+}
+
+/* tooltip */
+#tooltip{
+  position:absolute;z-index:50;
+  font-family:'Space Mono',monospace;font-size:10px;
+  background:rgba(7,9,14,.95);border:1px solid var(--border);
+  padding:5px 10px;border-radius:6px;color:var(--text);
+  pointer-events:none;display:none;
+  white-space:nowrap;
+}
+
+/* no-camera overlay */
+#no-cam{
+  position:absolute;inset:0;z-index:15;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:rgba(7,9,14,.85);gap:12px;
+}
+#no-cam .nc-icon{font-size:56px;opacity:.2;}
+#no-cam p{color:var(--muted);font-size:13px;text-align:center;line-height:1.6;}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-mark">🤚</div>
+    <div class="logo-name">3D Hand <b>Gesture</b> Pro</div>
+  </div>
+  <div class="hdr-right">
+    <div class="fps-badge" id="fps-badge">-- FPS</div>
+    <div class="live-pill">
+      <div class="live-dot" id="live-dot"></div>
+      <span id="live-lbl">OFFLINE</span>
+    </div>
+  </div>
+</header>
+
+<!-- LEFT -->
+<aside class="left-panel">
+  <div class="panel-section">
+    <div class="section-label">Mode</div>
+    <button class="mode-btn active-create" id="btn-create" onclick="setMode('create')">
+      <span class="mico">🟦</span> Create
+      <span class="mshort">[ C ]</span>
+    </button>
+    <button class="mode-btn" id="btn-erase" onclick="setMode('erase')">
+      <span class="mico">🗑️</span> Erase
+      <span class="mshort">[ E ]</span>
+    </button>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-label">Camera</div>
+    <button class="cam-btn" id="cam-btn" onclick="toggleCamera()">▶ Start Camera</button>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-label">Pinch Sensitivity</div>
+    <div class="slider-group">
+      <div class="slider-row">
+        <span>Threshold</span>
+        <span class="val-tag" id="sens-tag">0.07</span>
+      </div>
+      <input type="range" id="sens-slider" min="30" max="130" value="70"
+        oninput="sensitivity=this.value/1000;document.getElementById('sens-tag').textContent=sensitivity.toFixed(2)"/>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-label">Block Size</div>
+    <div class="grid-sel">
+      <button class="grid-opt sel" onclick="setBlockSize(1,this)">1×1</button>
+      <button class="grid-opt" onclick="setBlockSize(2,this)">2×2</button>
+      <button class="grid-opt" onclick="setBlockSize(3,this)">3×3</button>
+    </div>
+  </div>
+
+  <div class="panel-section" style="margin-top:auto;border-top:1px solid var(--border);border-bottom:none;">
+    <div class="section-label">Scene</div>
+    <button class="cam-btn" style="border-color:#ff3d6e;color:#ff3d6e;background:rgba(255,61,110,.07);"
+      onclick="clearAll()">🗑 Clear All Blocks</button>
+  </div>
+</aside>
+
+<!-- CENTER VIEWPORT -->
+<div class="viewport-wrap" id="vp">
+  <canvas id="three-canvas"></canvas>
+  <div class="scan" id="scan-line"></div>
+  <div class="corner tl"></div><div class="corner tr"></div>
+  <div class="corner bl"></div><div class="corner br"></div>
+  <div class="xhair"></div>
+  <div id="flash"></div>
+  <div class="vp-badge" id="vp-badge">3D VIEWPORT — CAMERA OFFLINE</div>
+  <div id="pinch-ind">○ OPEN</div>
+  <div id="tooltip"></div>
+
+  <!-- Webcam PiP -->
+  <div id="cam-pip">
+    <video id="cam-video" autoplay playsinline muted></video>
+    <canvas id="pip-canvas"></canvas>
+  </div>
+
+  <div id="no-cam">
+    <div class="nc-icon">📷</div>
+    <p>Click <strong>▶ Start Camera</strong> to activate<br/>hand gesture tracking</p>
+  </div>
+</div>
+
+<!-- RIGHT -->
+<aside class="right-panel">
+  <div class="panel-section">
+    <div class="section-label">Statistics</div>
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-lbl">Created</div><div class="stat-val" id="s-created">0</div></div>
+      <div class="stat-card"><div class="stat-lbl">Erased</div><div class="stat-val er" id="s-erased">0</div></div>
+      <div class="stat-card"><div class="stat-lbl">Total Blocks</div><div class="stat-val" id="s-total">0</div></div>
+      <div class="stat-card"><div class="stat-lbl">Actions</div><div class="stat-val" id="s-actions">0</div></div>
+    </div>
+  </div>
+
+  <div class="panel-section">
+    <div class="section-label">Hand Position → 3D</div>
+    <div class="pos-row">
+      <div class="pos-axis"><div class="ax-lbl">X</div><div class="ax-val" id="p-x">—</div></div>
+      <div class="pos-axis"><div class="ax-lbl">Y</div><div class="ax-val" id="p-y">—</div></div>
+      <div class="pos-axis"><div class="ax-lbl">Z</div><div class="ax-val" id="p-z">—</div></div>
+    </div>
+  </div>
+
+  <div class="log-wrap">
+    <div class="log-hdr">⬡ Event Log</div>
+    <div class="log-inner" id="log"></div>
+  </div>
+
+  <div class="controls-hint">
+    ORBIT: Left drag  |  ZOOM: Scroll<br/>
+    PAN: Right drag   |  RESET: R<br/>
+    MODE: C = Create  |  E = Erase
+  </div>
+</aside>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════
+let mode         = 'create';
+let sensitivity  = 0.07;
+let blockSize    = 1;
+let cameraStream = null;
+let handRunning  = false;
+let lastPinch    = 0;
+let COOLDOWN     = 700; // ms
+let sCreated=0, sErased=0, sActions=0;
+
+const blocks = new Map(); // "x,y,z" → THREE.Mesh
+
+// ═══════════════════════════════════════════════════════
+//  THREE.JS SCENE
+// ═══════════════════════════════════════════════════════
+const canvas3d = document.getElementById('three-canvas');
+const vp       = document.getElementById('vp');
+
+const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x07090e);
+
+const scene  = new THREE.Scene();
+scene.fog    = new THREE.FogExp2(0x07090e, 0.018);
+
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
+camera.position.set(12, 10, 18);
+camera.lookAt(0, 0, 0);
+
+// Lights
+const ambient = new THREE.AmbientLight(0x8899bb, 0.6);
+scene.add(ambient);
+
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(15, 25, 10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+scene.add(sun);
+
+const fillLight = new THREE.PointLight(0x00f0ff, 0.8, 40);
+fillLight.position.set(-8, 5, 5);
+scene.add(fillLight);
+
+// Grid floor
+const gridHelper = new THREE.GridHelper(40, 40, 0x1a2235, 0x1a2235);
+scene.add(gridHelper);
+
+// Axes helper (small, subtle)
+const axesHelper = new THREE.AxesHelper(3);
+axesHelper.position.set(-18, 0, -18);
+scene.add(axesHelper);
+
+// Ghost cursor (shows where next block would go)
+const ghostGeo  = new THREE.BoxGeometry(0.95, 0.95, 0.95);
+const ghostMat  = new THREE.MeshBasicMaterial({
+  color: 0x00f0ff, transparent: true, opacity: 0.25,
+  wireframe: false,
+});
+const ghostMesh = new THREE.Mesh(ghostGeo, ghostMat);
+ghostMesh.visible = false;
+scene.add(ghostMesh);
+
+const ghostEdges = new THREE.EdgesGeometry(ghostGeo);
+const ghostLine  = new THREE.LineSegments(ghostEdges,
+  new THREE.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.7 }));
+ghostMesh.add(ghostLine);
+
+// Block materials
+function makeMat(color) {
+  return new THREE.MeshStandardMaterial({
+    color,
+    metalness: 0.3,
+    roughness: 0.45,
+  });
+}
+const matCreate = makeMat(0x00b8d4);
+const matErase  = makeMat(0xff3d6e);
+
+// ── Resize ──────────────────────────────────────────────
+function onResize() {
+  const w = vp.clientWidth, h = vp.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', onResize);
+onResize();
+
+// ── Orbit controls (manual) ──────────────────────────────
+let isDragging=false, isRightDrag=false;
+let prevMouse={x:0,y:0};
+let spherical={r:25,theta:0.6,phi:0.8};
+let panOffset=new THREE.Vector3();
+
+function updateCamera() {
+  const x = spherical.r * Math.sin(spherical.phi) * Math.sin(spherical.theta) + panOffset.x;
+  const y = spherical.r * Math.cos(spherical.phi) + panOffset.y;
+  const z = spherical.r * Math.sin(spherical.phi) * Math.cos(spherical.theta) + panOffset.z;
+  camera.position.set(x, y, z);
+  camera.lookAt(panOffset);
+}
+updateCamera();
+
+canvas3d.addEventListener('mousedown', e => {
+  isDragging    = true;
+  isRightDrag   = e.button === 2;
+  prevMouse     = { x: e.clientX, y: e.clientY };
+});
+window.addEventListener('mouseup',   () => { isDragging = false; });
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  const dx = (e.clientX - prevMouse.x) * 0.005;
+  const dy = (e.clientY - prevMouse.y) * 0.005;
+  if (isRightDrag) {
+    // pan
+    const right = new THREE.Vector3();
+    const up    = new THREE.Vector3();
+    camera.getWorldDirection(up);
+    right.crossVectors(up, camera.up).normalize();
+    panOffset.addScaledVector(right, -dx * spherical.r * 0.3);
+    panOffset.y += dy * spherical.r * 0.3;
+  } else {
+    spherical.theta -= dx;
+    spherical.phi    = Math.max(0.1, Math.min(Math.PI - 0.1, spherical.phi + dy));
+  }
+  updateCamera();
+  prevMouse = { x: e.clientX, y: e.clientY };
+});
+canvas3d.addEventListener('wheel', e => {
+  spherical.r = Math.max(3, Math.min(80, spherical.r + e.deltaY * 0.05));
+  updateCamera();
+}, { passive: true });
+canvas3d.addEventListener('contextmenu', e => e.preventDefault());
+
+// Reset view on R
+document.addEventListener('keydown', e => {
+  if (e.key === 'r' || e.key === 'R') {
+    spherical = { r:25, theta:0.6, phi:0.8 };
+    panOffset.set(0,0,0);
+    updateCamera();
+  }
+  if (e.key === 'c' || e.key === 'C') setMode('create');
+  if (e.key === 'e' || e.key === 'E') setMode('erase');
+});
+
+// ── Block ops ───────────────────────────────────────────
+function snapPos(x, y, z) {
+  return [Math.round(x), Math.max(0, Math.round(y)), Math.round(z)];
+}
+
+function createBlock(rx, ry, rz) {
+  const key = `${rx},${ry},${rz}`;
+  if (blocks.has(key)) return;
+  const geo  = new THREE.BoxGeometry(0.95 * blockSize, 0.95 * blockSize, 0.95 * blockSize);
+  const mat  = matCreate.clone();
+  // Slight color variation per block
+  const hue  = (Math.random() * 30 - 15);
+  mat.color.offsetHSL(hue / 360, 0, 0);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(rx * blockSize, ry * blockSize + blockSize * 0.5, rz * blockSize);
+  mesh.castShadow    = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  blocks.set(key, mesh);
+
+  // Spawn animation
+  mesh.scale.set(0.01, 0.01, 0.01);
+  animateScale(mesh, 1, 200);
+
+  sCreated++;
+  document.getElementById('s-created').textContent = sCreated;
+  document.getElementById('s-total').textContent   = blocks.size;
+  document.getElementById('s-actions').textContent = ++sActions;
+  addLog(`CREATE`, `(${rx}, ${ry}, ${rz})`, 'lc');
+}
+
+function eraseBlock(rx, ry, rz) {
+  // Try exact + neighbours
+  const candidates = [];
+  for (let dx=-1;dx<=1;dx++) for (let dy=-1;dy<=1;dy++) for (let dz=-1;dz<=1;dz++) {
+    const key = `${rx+dx},${ry+dy},${rz+dz}`;
+    if (blocks.has(key)) candidates.push(key);
+  }
+  if (!candidates.length) return;
+  // Pick closest
+  const key  = candidates[0];
+  const mesh = blocks.get(key);
+  animateScale(mesh, 0, 180, () => {
+    scene.remove(mesh);
+    mesh.geometry.dispose();
+    blocks.delete(key);
+    document.getElementById('s-total').textContent = blocks.size;
+  });
+  sErased++;
+  document.getElementById('s-erased').textContent  = sErased;
+  document.getElementById('s-actions').textContent = ++sActions;
+  addLog(`ERASE`, `(${key.replace(/,/g,', ')})`, 'le');
+}
+
+function animateScale(mesh, target, dur, cb) {
+  const start = performance.now();
+  const from  = mesh.scale.x;
+  function step(now) {
+    const t = Math.min((now - start) / dur, 1);
+    const v = from + (target - from) * easeOut(t);
+    mesh.scale.set(v, v, v);
+    if (t < 1) requestAnimationFrame(step);
+    else if (cb) cb();
+  }
+  requestAnimationFrame(step);
+}
+function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+function clearAll() {
+  blocks.forEach((mesh, key) => {
+    scene.remove(mesh);
+    mesh.geometry.dispose();
+  });
+  blocks.clear();
+  document.getElementById('s-total').textContent = 0;
+  addLog('CLEAR', 'All blocks removed', '');
+}
+
+// ── Render loop ──────────────────────────────────────────
+let lastFPSTime = 0, frames = 0;
+function animate(now) {
+  requestAnimationFrame(animate);
+  frames++;
+  if (now - lastFPSTime > 500) {
+    const fps = Math.round(frames * 1000 / (now - lastFPSTime));
+    document.getElementById('fps-badge').textContent = `${fps} FPS`;
+    frames = 0; lastFPSTime = now;
+  }
+  // Gentle ghost pulse
+  if (ghostMesh.visible) {
+    const p = (Math.sin(now * 0.004) + 1) / 2;
+    ghostMat.opacity = 0.15 + p * 0.2;
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+// ═══════════════════════════════════════════════════════
+//  MEDIAPIPE HAND TRACKING
+// ═══════════════════════════════════════════════════════
+const video     = document.getElementById('cam-video');
+const pipCanvas = document.getElementById('pip-canvas');
+const pipCtx    = pipCanvas.getContext('2d');
+
+// Connections for skeleton drawing
+const CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [0,9],[9,10],[10,11],[11,12],
+  [0,13],[13,14],[14,15],[15,16],
+  [0,17],[17,18],[18,19],[19,20],
+  [5,9],[9,13],[13,17],
+];
+
+let handsDetector = null;
+let mpCamera      = null;
+
+async function initMediaPipe() {
+  handsDetector = new Hands({
+    locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${f}`
+  });
+  handsDetector.setOptions({
+    modelComplexity: 0,
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.6,
+    maxNumHands: 1,
+  });
+  handsDetector.onResults(onHandResults);
+}
+
+function onHandResults(results) {
+  // Draw pip
+  pipCanvas.width  = video.videoWidth  || 160;
+  pipCanvas.height = video.videoHeight || 120;
+  pipCtx.clearRect(0, 0, pipCanvas.width, pipCanvas.height);
+
+  if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+    document.getElementById('p-x').textContent = '—';
+    document.getElementById('p-y').textContent = '—';
+    document.getElementById('p-z').textContent = '—';
+    document.getElementById('pinch-ind').className = '';
+    document.getElementById('pinch-ind').textContent = '○ OPEN';
+    ghostMesh.visible = false;
+    return;
+  }
+
+  const lms = results.multiHandLandmarks[0];
+
+  // Draw skeleton on pip
+  drawSkeleton(lms, pipCtx, pipCanvas.width, pipCanvas.height);
+
+  // Get thumb + index tips
+  const thumb = lms[4];
+  const index = lms[8];
+  const wrist = lms[0];
+
+  // Distance (normalised)
+  const dist = Math.hypot(thumb.x - index.x, thumb.y - index.y, thumb.z - index.z);
+  const pinching = dist < sensitivity;
+
+  // Map to 3D
+  const mx = (wrist.x - 0.5) * 20;
+  const my = (1 - wrist.y) * 10;
+  const mz = (wrist.z || 0) * -8;
+  const [rx, ry, rz] = snapPos(mx, my, mz);
+
+  // Update ghost cursor
+  ghostMesh.visible = true;
+  ghostMesh.position.set(rx * blockSize, ry * blockSize + blockSize * 0.5, rz * blockSize);
+  const gc = mode === 'create' ? 0x00f0ff : 0xff3d6e;
+  ghostMat.color.setHex(gc);
+  ghostLine.material.color.setHex(gc);
+
+  // Update UI
+  document.getElementById('p-x').textContent = rx;
+  document.getElementById('p-y').textContent = ry;
+  document.getElementById('p-z').textContent = rz;
+
+  const pind = document.getElementById('pinch-ind');
+  if (pinching) {
+    pind.textContent  = '● PINCH';
+    pind.className    = mode === 'create' ? 'active-c' : 'active-e';
+  } else {
+    pind.textContent  = '○ OPEN';
+    pind.className    = '';
+  }
+
+  // Action on pinch with cooldown
+  const now = Date.now();
+  if (pinching && now - lastPinch > COOLDOWN) {
+    lastPinch = now;
+    if (mode === 'create') {
+      createBlock(rx, ry, rz);
+      triggerFlash('rgba(0,240,255,0.18)');
+    } else {
+      eraseBlock(rx, ry, rz);
+      triggerFlash('rgba(255,61,110,0.18)');
+    }
+  }
+}
+
+function drawSkeleton(lms, ctx, w, h) {
+  const color = mode === 'create' ? '#00f0ff' : '#ff3d6e';
+  ctx.strokeStyle = color;
+  ctx.lineWidth   = 1.5;
+  ctx.shadowBlur  = 6;
+  ctx.shadowColor = color;
+
+  for (const [a, b] of CONNECTIONS) {
+    ctx.beginPath();
+    ctx.moveTo((1 - lms[a].x) * w, lms[a].y * h);
+    ctx.lineTo((1 - lms[b].x) * w, lms[b].y * h);
+    ctx.stroke();
+  }
+
+  lms.forEach((lm, i) => {
+    ctx.beginPath();
+    ctx.arc((1 - lm.x) * w, lm.y * h, i === 0 ? 4 : 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = (i === 4 || i === 8) ? color : 'rgba(255,255,255,0.85)';
+    ctx.fill();
+  });
+  ctx.shadowBlur = 0;
+}
+
+// ═══════════════════════════════════════════════════════
+//  CAMERA CONTROL
+// ═══════════════════════════════════════════════════════
+async function toggleCamera() {
+  if (cameraStream) { stopCam(); } else { await startCam(); }
+}
+
+async function startCam() {
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    video.srcObject = cameraStream;
+    await new Promise(r => video.onloadedmetadata = r);
+
+    document.getElementById('cam-pip').classList.add('show');
+    document.getElementById('no-cam').style.display = 'none';
+    document.getElementById('cam-btn').textContent  = '■ Stop Camera';
+    document.getElementById('cam-btn').classList.add('active');
+    document.getElementById('vp-badge').textContent = 'LIVE TRACKING — PINCH TO BUILD';
+    document.getElementById('scan-line').classList.add('on');
+    document.getElementById('live-dot').classList.add('on');
+    document.getElementById('live-lbl').textContent = 'LIVE';
+
+    // Init MediaPipe
+    await initMediaPipe();
+
+    mpCamera = new Camera(video, {
+      onFrame: async () => { await handsDetector.send({ image: video }); },
+      width: 320, height: 240,
+    });
+    mpCamera.start();
+    handRunning = true;
+    addLog('CAM', 'Camera started', '');
+  } catch (err) {
+    addLog('ERR', 'Camera denied', 'le');
+    alert('Camera access required. Please allow webcam permissions and reload.');
+  }
+}
+
+function stopCam() {
+  if (mpCamera)      { mpCamera.stop(); mpCamera = null; }
+  if (cameraStream)  { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+  video.srcObject = null;
+  handRunning     = false;
+  document.getElementById('cam-pip').classList.remove('show');
+  document.getElementById('no-cam').style.display = 'flex';
+  document.getElementById('cam-btn').textContent   = '▶ Start Camera';
+  document.getElementById('cam-btn').classList.remove('active');
+  document.getElementById('vp-badge').textContent  = '3D VIEWPORT — CAMERA OFFLINE';
+  document.getElementById('scan-line').classList.remove('on');
+  document.getElementById('live-dot').classList.remove('on');
+  document.getElementById('live-lbl').textContent  = 'OFFLINE';
+  ghostMesh.visible = false;
+  addLog('CAM', 'Camera stopped', '');
+}
+
+// ═══════════════════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════════════════
+function setMode(m) {
+  mode = m;
+  const bc = document.getElementById('btn-create');
+  const be = document.getElementById('btn-erase');
+  bc.className = 'mode-btn' + (m==='create' ? ' active-create' : '');
+  be.className = 'mode-btn' + (m==='erase'  ? ' active-erase'  : '');
+  addLog('MODE', `Switched to ${m.toUpperCase()}`, m==='create'?'lc':'le');
+}
+
+function setBlockSize(sz, btn) {
+  blockSize = sz;
+  document.querySelectorAll('.grid-opt').forEach(b => b.classList.remove('sel'));
+  btn.classList.add('sel');
+  addLog('SIZE', `Block size → ${sz}×${sz}`, '');
+}
+
+let flashTimer = null;
+function triggerFlash(color) {
+  const f = document.getElementById('flash');
+  f.style.background = color;
+  f.style.opacity    = '1';
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => { f.style.opacity = '0'; }, 120);
+}
+
+function addLog(type, msg, cls) {
+  const el  = document.getElementById('log');
+  const now = new Date();
+  const t   = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  const div = document.createElement('div');
+  div.className = `log-entry ${cls}`;
+  div.innerHTML = `<span class="lt">${t}</span><span class="lm">[${type}] ${msg}</span>`;
+  el.prepend(div);
+  while (el.children.length > 80) el.removeChild(el.lastChild);
+}
+
+// Boot logs
+addLog('INIT', '3D Hand Gesture Pro ready', '');
+addLog('INFO', 'Open in Chrome → click Start Camera', '');
+addLog('TIP',  'Pinch thumb+index to place blocks', '');
+</script>
+</body>
+</html>
